@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Buscaminas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Buscaminas minimalista con estética Apple.">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Buscaminas">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-32.png" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" href="icons/favicon-dark-64.png" media="(prefers-color-scheme: dark)">
+<script>
+// Aplica el tema guardado antes de pintar, para evitar parpadeos.
+(function () {
+  try {
+    var a = JSON.parse(localStorage.getItem('appearance') || '"system"');
+    var dark = a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  } catch (e) {}
+})();
+</script>
+<style>
+:root {
+  --bg: #ffffff; --fg: #000000; --muted: #8a8a8e;
+  --cell: #e5e5ea; --cell-rev: #f2f2f7;
+  --accent: #ff9500; --blue: #007aff; --red: #ff3b30;
+  --glass-bg: rgba(120,120,128,.12); --glass-hi: rgba(255,255,255,.95);
+  --glass-rim: rgba(0,0,0,.06); --glass-shadow: rgba(0,0,0,.08);
+  --sheet-bg: #f2f2f7; --row: #ffffff; --sep: rgba(60,60,67,.18);
+  --track: rgba(118,118,128,.12); --thumb: #ffffff; --thumb-shadow: rgba(0,0,0,.14);
+  --n1:#007aff; --n2:#34c759; --n3:#ff9500; --n4:#ff3b30; --n5:#af52de; --n6:#30b0c7; --n7:#ff2d55; --n8:#8e8e93;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --fg: #ffffff; --muted: #98989f;
+  --cell: #2c2c2e; --cell-rev: #1c1c1e;
+  --accent: #ff9f0a; --blue: #0a84ff; --red: #ff453a;
+  --glass-bg: rgba(255,255,255,.12); --glass-hi: rgba(255,255,255,.3);
+  --glass-rim: rgba(255,255,255,.1); --glass-shadow: rgba(0,0,0,.5);
+  --sheet-bg: #1c1c1e; --row: #2c2c2e; --sep: rgba(84,84,88,.6);
+  --track: rgba(118,118,128,.24); --thumb: #636366; --thumb-shadow: rgba(0,0,0,.4);
+  --n1:#0a84ff; --n2:#30d158; --n3:#ff9f0a; --n4:#ff453a; --n5:#bf5af2; --n6:#40c8e0; --n7:#ff375f; --n8:#98989d;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: background .3s, color .3s;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.ic { width: 1em; height: 1em; display: block; }
+
+.app {
+  height: 100dvh; max-width: 640px; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 18px;
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+           calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+}
+
+/* Cristal (imitación de Liquid Glass) */
+.glass {
+  background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 60%), var(--glass-bg);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px .5px var(--glass-hi), inset 0 0 0 .5px var(--glass-rim), 0 4px 14px var(--glass-shadow);
+}
+.glass.tint {
+  background: linear-gradient(180deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%), var(--accent);
+  color: #fff;
+  box-shadow: inset 0 1px .5px rgba(255,255,255,.7), inset 0 0 0 .5px rgba(255,255,255,.2), 0 6px 18px rgba(255,149,0,.35);
+}
+.press { transition: transform .22s cubic-bezier(.3,.7,.4,1.5); }
+.press:active { transform: scale(.94); }
+
+/* Barra superior */
+.top { display: flex; align-items: center; justify-content: space-between; }
+h1 { margin: 0; font: 700 28px/1.1 var(--round); letter-spacing: -.01em; }
+.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; }
+.hud { display: flex; align-items: center; justify-content: space-between; }
+.pill {
+  height: 44px; min-width: 88px; padding: 0 16px; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font: 600 17px var(--round); font-variant-numeric: tabular-nums;
+}
+.pill .ic { font-size: 16px; }
+#flags .ic, #flagsIc { color: var(--accent); }
+#timeIc { color: var(--blue); }
+
+/* Tablero */
+.boardwrap { flex: 1; min-height: 0; display: grid; place-items: center; }
+#board { display: grid; gap: 4px; --s: 36px; }
+.cell {
+  width: var(--s); height: var(--s); border-radius: calc(var(--s) * .32);
+  background: var(--cell); display: grid; place-items: center;
+  font: 600 calc(var(--s) * .5)/1 var(--round);
+  transition: background .18s, transform .18s;
+  touch-action: manipulation;
+}
+.cell:not(.rev):hover { background: color-mix(in srgb, var(--cell) 88%, var(--fg)); }
+.cell:not(.rev):active { transform: scale(.92); }
+.cell.rev { background: var(--cell-rev); }
+.cell.boom { background: rgba(255,59,48,.28); }
+.cell.flag .ic { width: calc(var(--s) * .42); height: calc(var(--s) * .42); color: var(--accent); animation: pop .25s cubic-bezier(.3,.7,.4,1.6); }
+.cell .ic.x { width: calc(var(--s) * .36); height: calc(var(--s) * .36); color: var(--red); }
+.dot { width: calc(var(--s) * .4); height: calc(var(--s) * .4); border-radius: 50%; background: var(--red); }
+.n1{color:var(--n1)} .n2{color:var(--n2)} .n3{color:var(--n3)} .n4{color:var(--n4)}
+.n5{color:var(--n5)} .n6{color:var(--n6)} .n7{color:var(--n7)} .n8{color:var(--n8)}
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Pie */
+.foot { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+.foot[hidden], [hidden] { display: none !important; }
+.seg { position: relative; display: flex; padding: 2px; border-radius: 10px; background: var(--track); }
+.seg .thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px; border-radius: 8px;
+  width: calc((100% - 4px) / var(--n)); transform: translateX(calc(var(--i) * 100%));
+  background: var(--thumb); box-shadow: 0 3px 8px var(--thumb-shadow), 0 0 1px rgba(0,0,0,.2);
+  transition: transform .28s cubic-bezier(.3,.8,.3,1);
+}
+.seg button { position: relative; flex: 1; height: 32px; font: 600 14px -apple-system, "Segoe UI", Roboto, sans-serif; border-radius: 8px; }
+.modebtn {
+  align-self: center; height: 40px; padding: 0 18px; border-radius: 999px;
+  display: flex; align-items: center; gap: 8px; font: 600 15px var(--round);
+}
+.modebtn .ic { font-size: 16px; }
+.modebtn.on { color: var(--accent); }
+.hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: -4px; }
+.result { text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.result h2 { margin: 0; font: 600 22px var(--round); }
+.result p { margin: 0; font: 500 15px var(--round); color: var(--muted); font-variant-numeric: tabular-nums; }
+.newgame { margin-top: 10px; height: 50px; border-radius: 999px; font: 600 17px var(--round); width: 100%; }
+
+/* Ajustes */
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; z-index: 10; }
+.sheet {
+  position: fixed; z-index: 11; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 480px;
+  max-height: 86dvh; overflow: auto; background: var(--sheet-bg);
+  border-radius: 28px 28px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+  transform: translateY(105%); transition: transform .42s cubic-bezier(.2,.9,.25,1);
+  box-shadow: 0 -10px 40px rgba(0,0,0,.2); visibility: hidden;
+}
+body.sheet-open .overlay { opacity: 1; visibility: visible; }
+body.sheet-open .sheet { transform: none; visibility: visible; }
+@media (min-width: 600px) {
+  .sheet { bottom: auto; top: 50%; border-radius: 28px; transform: translateY(-46%) scale(.96); opacity: 0; transition: transform .35s cubic-bezier(.2,.9,.25,1), opacity .25s, visibility .3s; }
+  body.sheet-open .sheet { transform: translateY(-50%); opacity: 1; }
+}
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.sheet-head h2 { margin: 0; font: 700 22px var(--round); }
+.done { color: var(--accent); font-weight: 600; font-size: 17px; }
+.group { margin-bottom: 22px; }
+.label { font-size: 13px; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); margin: 0 0 7px 14px; }
+.card { background: var(--row); border-radius: 16px; overflow: hidden; }
+.row { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 16px; font-size: 17px; }
+.row + .row { border-top: .5px solid var(--sep); }
+.row .v { color: var(--muted); font-variant-numeric: tabular-nums; }
+.note { font-size: 12.5px; color: var(--muted); margin: 7px 14px 0; line-height: 1.35; }
+.switch { position: relative; width: 51px; height: 31px; border-radius: 999px; background: rgba(120,120,128,.32); transition: background .25s; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.25); transition: transform .25s cubic-bezier(.3,.8,.3,1); }
+.switch[aria-checked="true"] { background: #34c759; }
+.switch[aria-checked="true"]::after { transform: translateX(20px); }
+.danger { width: 100%; height: 48px; border-radius: 16px; background: var(--row); color: var(--red); font-size: 17px; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- Iconos (equivalentes a los SF Symbols de la versión nativa) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-flag" viewBox="0 0 24 24"><path fill="currentColor" d="M4.5 3a1.3 1.3 0 0 1 2.6 0v.5c2.3-.9 4.4-.1 6.5.4 2 .5 3.8.6 5.9-.2.5-.2 1 .2 1 .7v8.2c0 .4-.2.7-.6.9-2.3 1-4.4.9-6.5.4-2.1-.5-4.1-1.3-6.3-.4V21.5a1.3 1.3 0 0 1-2.6 0z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 1.5c-.9 0-1.6.6-1.8 1.4l-.3 1.1c-.5.2-1 .4-1.4.7l-1.1-.5c-.8-.3-1.7 0-2.1.8L4.3 6.5c-.4.7-.2 1.6.4 2.1l.9.7c-.1.5-.1 1-.1 1.5s0 .9.1 1.4l-.9.7c-.6.5-.8 1.4-.4 2.1l1 1.7c.4.7 1.3 1 2.1.8l1.1-.5c.4.3.9.5 1.4.7l.3 1.1c.2.8.9 1.4 1.8 1.4h2c.9 0 1.6-.6 1.8-1.4l.3-1.1c.5-.2 1-.4 1.4-.7l1.1.5c.8.3 1.7 0 2.1-.8l1-1.7c.4-.7.2-1.6-.4-2.1l-.9-.7c.1-.5.1-.9.1-1.4s0-1-.1-1.5l.9-.7c.6-.5.8-1.4.4-2.1l-1-1.7c-.4-.7-1.3-1-2.1-.8l-1.1.5c-.4-.3-.9-.5-1.4-.7l-.3-1.1c-.2-.8-.9-1.4-1.8-1.4zM12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 4v4.6h-4.6"/></g></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.6"/><path d="M12 9.2v4.6l2.8 1.7M9.6 2.6h4.8"/></g></symbol>
+  <symbol id="i-tap" viewBox="0 0 24 24"><path fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5.2 4.2l13.6 6.3-5.8 1.9-2 5.8z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <h1>Buscaminas</h1>
+    <button class="glass round press" id="btnSettings" aria-label="Ajustes"><svg class="ic"><use href="#i-gear"/></svg></button>
+  </header>
+
+  <div class="hud">
+    <div class="glass pill" id="flags"><svg class="ic" id="flagsIc"><use href="#i-flag"/></svg><span id="flagsN">10</span></div>
+    <button class="glass round press" id="btnReset" aria-label="Reiniciar"><svg class="ic"><use href="#i-refresh"/></svg></button>
+    <div class="glass pill"><svg class="ic" id="timeIc"><use href="#i-timer"/></svg><span id="timeN">0:00</span></div>
+  </div>
+
+  <main class="boardwrap" id="boardwrap"><div id="board" role="grid" aria-label="Tablero"></div></main>
+
+  <footer class="foot" id="controls">
+    <div class="seg" id="segDiff"></div>
+    <button class="glass modebtn press" id="btnMode"><svg class="ic"><use href="#i-tap"/></svg><span>Modo descubrir</span></button>
+    <div class="hint" id="hint"></div>
+  </footer>
+
+  <footer class="foot result" id="result" hidden>
+    <h2 id="resTitle"></h2>
+    <p id="resDetail"></p>
+    <button class="glass tint newgame press" id="btnNew">Nueva partida</button>
+  </footer>
+</div>
+
+<div class="overlay" id="overlay"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
+  <div class="sheet-head"><h2 id="sheetTitle">Ajustes</h2><button class="done" id="btnDone">Listo</button></div>
+  <div class="group"><div class="label">Apariencia</div><div class="seg" id="segTheme"></div></div>
+  <div class="group">
+    <div class="label">Respuesta</div>
+    <div class="card"><div class="row"><span>Vibración</span><button class="switch" id="swHaptics" role="switch" aria-checked="true" aria-label="Vibración"></button></div></div>
+    <p class="note">Funciona en Android y en las versiones recientes de Safari en iPhone. En otros navegadores puede no vibrar.</p>
+  </div>
+  <div class="group"><div class="label">Récords</div><div class="card" id="records"></div></div>
+  <button class="danger press" id="btnClear">Borrar récords</button>
+</section>
+
+<noscript><p style="padding:24px;font-family:sans-serif">Este juego necesita JavaScript.</p></noscript>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Datos ---------- */
+const DIFFS = {
+  easy:   { name: 'Fácil',   cols: 9,  rows: 9,  mines: 10 },
+  medium: { name: 'Medio',   cols: 10, rows: 14, mines: 25 },
+  hard:   { name: 'Difícil', cols: 12, rows: 18, mines: 45 }
+};
+const ORDER = ['easy', 'medium', 'hard'];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k)    { try { localStorage.removeItem(k); } catch (e) {} }
+};
+const settings = {
+  appearance: store.get('appearance', 'system'),
+  haptics:    store.get('haptics', true),
+  difficulty: store.get('difficulty', 'easy')
+};
+if (!DIFFS[settings.difficulty]) settings.difficulty = 'easy';
+
+const $ = (s) => document.querySelector(s);
+const board = $('#board'), wrap = $('#boardwrap');
+const fmt = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const ICON_FLAG = '<svg class="ic"><use href="#i-flag"/></svg>';
+const ICON_X = '<svg class="ic x"><use href="#i-x"/></svg>';
+
+/* ---------- Tema ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = settings.appearance === 'dark' || (settings.appearance === 'system' && mq.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('meta[name="theme-color"]').content = dark ? '#000000' : '#ffffff';
+}
+if (mq.addEventListener) mq.addEventListener('change', applyTheme);
+
+/* ---------- Vibración ---------- */
+// Android: navigator.vibrate. iPhone (Safari reciente): truco del interruptor nativo.
+const hapticLabel = (() => {
+  const l = document.createElement('label');
+  l.setAttribute('aria-hidden', 'true');
+  l.style.cssText = 'position:fixed;left:-100px;top:-100px;opacity:0;pointer-events:none';
+  const i = document.createElement('input');
+  i.type = 'checkbox'; i.setAttribute('switch', '');
+  l.appendChild(i); document.body.appendChild(l);
+  return l;
+})();
+function haptic(kind) {
+  if (!settings.haptics) return;
+  try {
+    if (navigator.vibrate) {
+      navigator.vibrate({ light: 8, medium: 16, select: 6, success: [14, 50, 14], error: [40, 50, 40], warning: 24 }[kind] || 10);
+    } else {
+      hapticLabel.click();
+      if (kind === 'success' || kind === 'error') setTimeout(() => hapticLabel.click(), 90);
+    }
+  } catch (e) {}
+}
+
+/* ---------- Juego ---------- */
+let D, cols, rows, cells, els = [], status, seconds, timer, flagMode = false, newRecord = false;
+
+function reset(key) {
+  stopTimer();
+  if (key) { settings.difficulty = key; store.set('difficulty', key); }
+  D = DIFFS[settings.difficulty]; cols = D.cols; rows = D.rows;
+  cells = Array.from({ length: cols * rows }, () => ({ mine: false, revealed: false, flagged: false, adjacent: 0, exploded: false, wrong: false }));
+  status = 'ready'; seconds = 0; newRecord = false;
+  buildBoard(); updateHud(); updateFooter();
+}
+
+function buildBoard() {
+  board.textContent = ''; els = [];
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < cells.length; i++) {
+    const d = document.createElement('div');
+    d.className = 'cell'; d.dataset.i = i; d.setAttribute('role', 'gridcell');
+    els.push(d); frag.appendChild(d);
+  }
+  board.appendChild(frag);
+  layout(); render();
+}
+
+function layout() {
+  const gap = 4, w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  const s = Math.max(12, Math.floor(Math.min((w - gap * (cols - 1)) / cols, (h - gap * (rows - 1)) / rows)));
+  board.style.setProperty('--s', s + 'px');
+  board.style.gridTemplateColumns = 'repeat(' + cols + ', ' + s + 'px)';
+}
+
+function render() {
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], el = els[i];
+    const k = (c.revealed ? 'r' : '') + (c.mine ? 'm' : '') + (c.flagged ? 'f' : '') + (c.exploded ? 'x' : '') + (c.wrong ? 'w' : '') + c.adjacent;
+    if (el._k === k) continue;
+    el._k = k;
+    let cls = 'cell', html = '';
+    if (c.revealed) {
+      cls += ' rev';
+      if (c.exploded) cls += ' boom';
+      if (c.mine) html = '<i class="dot"></i>';
+      else if (c.adjacent > 0) { cls += ' n' + c.adjacent; html = String(c.adjacent); }
+    } else if (c.wrong) html = ICON_X;
+    else if (c.flagged) { cls += ' flag'; html = ICON_FLAG; }
+    el.className = cls; el.innerHTML = html;
+  }
+}
+
+function neighbors(i) {
+  const r = Math.floor(i / cols), c = i % cols, out = [];
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue;
+    const nr = r + dr, nc = c + dc;
+    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) out.push(nr * cols + nc);
+  }
+  return out;
+}
+
+// La primera casilla (y sus vecinas) nunca tiene mina.
+function placeMines(avoid) {
+  const safe = new Set(neighbors(avoid).concat(avoid));
+  const pool = [];
+  for (let i = 0; i < cells.length; i++) if (!safe.has(i)) pool.push(i);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  pool.slice(0, D.mines).forEach((m) => { cells[m].mine = true; });
+  cells.forEach((c, k) => { c.adjacent = neighbors(k).filter((n) => cells[n].mine).length; });
+}
+
+function reveal(i) {
+  if (status !== 'ready' && status !== 'playing') return;
+  if (cells[i].flagged) return;
+  if (status === 'ready') { placeMines(i); status = 'playing'; startTimer(); }
+  if (cells[i].revealed) { chord(i); return; }
+  if (cells[i].mine) { lose(i); return; }
+  haptic('light');
+  flood(i); checkWin();
+}
+
+function flag(i) {
+  if (status !== 'ready' && status !== 'playing') return;
+  if (cells[i].revealed) return;
+  cells[i].flagged = !cells[i].flagged;
+  haptic('medium');
+}
+
+function flood(start) {
+  const stack = [start];
+  while (stack.length) {
+    const i = stack.pop();
+    if (cells[i].revealed || cells[i].flagged) continue;
+    cells[i].revealed = true;
+    if (cells[i].adjacent === 0) neighbors(i).forEach((n) => stack.push(n));
+  }
+}
+
+// Tocar un número ya descubierto con sus banderas completas abre las vecinas.
+function chord(i) {
+  const n = neighbors(i);
+  if (cells[i].adjacent < 1 || n.filter((x) => cells[x].flagged).length !== cells[i].adjacent) return;
+  haptic('light');
+  for (const j of n) {
+    if (cells[j].flagged || cells[j].revealed) continue;
+    if (cells[j].mine) { lose(j); return; }
+    flood(j);
+  }
+  checkWin();
+}
+
+function lose(i) {
+  status = 'lost'; stopTimer();
+  cells[i].exploded = true;
+  cells.forEach((c) => {
+    if (c.mine && !c.flagged) c.revealed = true;
+    if (c.flagged && !c.mine) c.wrong = true;
+  });
+  haptic('error');
+}
+
+function checkWin() {
+  if (!cells.every((c) => c.mine || c.revealed)) return;
+  status = 'won'; stopTimer();
+  cells.forEach((c) => { if (c.mine) c.flagged = true; });
+  const t = Math.max(seconds, 1), key = 'best_' + settings.difficulty, best = store.get(key, null);
+  if (best !== null && t >= best) newRecord = false;
+  else { store.set(key, t); newRecord = true; }
+  haptic('success');
+}
+
+function startTimer() { stopTimer(); timer = setInterval(() => { seconds++; updateHud(); }, 1000); }
+function stopTimer() { clearInterval(timer); timer = null; }
+
+/* ---------- Interfaz ---------- */
+function updateHud() {
+  $('#flagsN').textContent = D.mines - cells.filter((c) => c.flagged).length;
+  $('#timeN').textContent = fmt(seconds);
+}
+
+function updateFooter() {
+  const over = status === 'won' || status === 'lost';
+  $('#controls').hidden = over;
+  $('#result').hidden = !over;
+  if (!over) return;
+  $('#resTitle').textContent = status === 'won' ? '¡Lo lograste!' : 'Boom';
+  const d = $('#resDetail');
+  if (status === 'won') {
+    const best = store.get('best_' + settings.difficulty, null);
+    d.textContent = (newRecord ? 'Nuevo récord · ' : '') + fmt(seconds) + (!newRecord && best ? ' · Récord ' + fmt(best) : '');
+  } else d.textContent = '';
+  d.hidden = status !== 'won';
+  setTimeout(layout, 0);
+}
+
+function refresh() { render(); updateHud(); updateFooter(); }
+
+function act(i, alt) {
+  const wantFlag = alt ? !flagMode : flagMode;
+  if (wantFlag) flag(i); else reveal(i);
+  refresh();
+}
+
+// Un toque descubre, una pulsación larga (o clic derecho) pone bandera.
+let pressed = null;
+board.addEventListener('pointerdown', (e) => {
+  const c = e.target.closest('.cell');
+  if (!c) return;
+  const i = +c.dataset.i;
+  if (e.button === 2) { act(i, true); return; }
+  if (e.button !== 0) return;
+  pressed = { i, long: false, x: e.clientX, y: e.clientY };
+  pressed.t = setTimeout(() => { if (pressed) { pressed.long = true; act(pressed.i, true); } }, 300);
+});
+board.addEventListener('pointerup', () => {
+  if (!pressed) return;
+  clearTimeout(pressed.t);
+  const p = pressed; pressed = null;
+  if (!p.long) act(p.i, false);
+});
+board.addEventListener('pointermove', (e) => {
+  if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 10) { clearTimeout(pressed.t); pressed = null; }
+});
+['pointercancel', 'pointerleave'].forEach((ev) => board.addEventListener(ev, () => { if (pressed) { clearTimeout(pressed.t); pressed = null; } }));
+board.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* Control segmentado estilo iOS */
+function segment(el, options, value, onChange) {
+  el.style.setProperty('--n', options.length);
+  el.innerHTML = '<div class="thumb"></div>';
+  const set = (v) => el.style.setProperty('--i', options.findIndex((o) => o[0] === v));
+  options.forEach(([val, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label;
+    b.addEventListener('click', () => { if (val === value) return; value = val; set(val); haptic('select'); onChange(val); });
+    el.appendChild(b);
+  });
+  set(value);
+}
+
+segment($('#segDiff'), ORDER.map((k) => [k, DIFFS[k].name]), settings.difficulty, (k) => reset(k));
+segment($('#segTheme'), [['system', 'Sistema'], ['light', 'Claro'], ['dark', 'Oscuro']], settings.appearance, (v) => {
+  settings.appearance = v; store.set('appearance', v); applyTheme();
+});
+
+$('#btnReset').addEventListener('click', () => { haptic('light'); reset(); });
+$('#btnNew').addEventListener('click', () => { haptic('medium'); reset(); });
+$('#btnMode').addEventListener('click', () => {
+  flagMode = !flagMode; haptic('medium');
+  const b = $('#btnMode');
+  b.classList.toggle('on', flagMode);
+  b.querySelector('use').setAttribute('href', flagMode ? '#i-flag' : '#i-tap');
+  b.querySelector('span').textContent = flagMode ? 'Modo bandera' : 'Modo descubrir';
+});
+$('#hint').textContent = matchMedia('(hover: hover) and (pointer: fine)').matches
+  ? 'Clic para descubrir · clic derecho para poner bandera'
+  : 'Toca para descubrir · mantén pulsado para poner bandera';
+
+/* Ajustes */
+function renderRecords() {
+  $('#records').innerHTML = ORDER.map((k) => {
+    const b = store.get('best_' + k, null);
+    return '<div class="row"><span>' + DIFFS[k].name + '</span><span class="v">' + (b ? fmt(b) : '—') + '</span></div>';
+  }).join('');
+}
+function renderSwitch() { $('#swHaptics').setAttribute('aria-checked', String(settings.haptics)); }
+function openSheet() {
+  renderRecords(); renderSwitch();
+  document.body.classList.add('sheet-open');
+  $('#sheet').setAttribute('aria-hidden', 'false');
+}
+function closeSheet() {
+  document.body.classList.remove('sheet-open');
+  $('#sheet').setAttribute('aria-hidden', 'true');
+}
+$('#btnSettings').addEventListener('click', () => { haptic('light'); openSheet(); });
+$('#btnDone').addEventListener('click', () => { haptic('light'); closeSheet(); });
+$('#overlay').addEventListener('click', closeSheet);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+$('#swHaptics').addEventListener('click', () => {
+  settings.haptics = !settings.haptics; store.set('haptics', settings.haptics); renderSwitch(); haptic('select');
+});
+$('#btnClear').addEventListener('click', () => {
+  if (!confirm('¿Borrar todos los récords?')) return;
+  ORDER.forEach((k) => store.del('best_' + k));
+  renderRecords(); haptic('warning');
+});
+
+/* Arranque */
+if (window.ResizeObserver) new ResizeObserver(layout).observe(wrap);
+addEventListener('resize', layout);
+applyTheme();
+reset();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+})();
+</script>
+</body>
+</html>
