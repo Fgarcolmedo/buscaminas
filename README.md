@@ -13,7 +13,7 @@ Es una página web estática: no necesita servidor, ni instalación, ni cuentas 
 4. Pulsa **Commit changes**.
 5. Ve a **Settings → Pages**. En *Source* elige **Deploy from a branch**, rama **main** y carpeta **/ (root)**. Pulsa **Save**.
 6. Espera uno o dos minutos. Tu juego estará en:
-   `https://TU-USUARIO.github.io/buscaminas/`
+   `https://fgarcolmedo.github.io/buscaminas/`
 
 ## Instalarlo como app
 
